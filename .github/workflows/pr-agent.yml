@@ -1,0 +1,45 @@
+name: PR Agent Auto Description & Review
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+  pull-requests: write
+  contents: write
+
+jobs:
+  pr_agent_job:
+    runs-on: ubuntu-latest
+    name: Auto Describe & Review PR
+    # Chỉ chạy với PR hoặc khi có người gõ comment bắt đầu bằng "/" (như /review, /improve)
+    if: >-
+      ${{ github.event.sender.type != 'Bot' &&
+          (github.event_name == 'pull_request' ||
+           (github.event_name == 'issue_comment' && github.event.issue.pull_request)) }}
+    steps:
+      - name: Run PR Agent
+        uses: qodo-ai/pr-agent@main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          config.model: "gemini/gemini-2.5-flash"
+          config.ignore_files_regex: '["^(pnpm-lock\\.yaml|package-lock\\.json|yarn\\.lock)$","(^|/)(dist|build)(/|$)","(^|/)drizzle/migrations(/|$)"]'
+
+          # --- 1. Cấu hình tự động viết Title & Description ---
+          github_action_config.auto_describe: "true"
+          pr_description.generate_ai_title: "true"
+          pr_description.publish_description_as_comment: "false"
+          pr_description.publish_labels: "true"
+
+          # --- 2. Cấu hình tự động Review tổng quan ---
+          github_action_config.auto_review: "true"
+          pr_reviewer.require_score_review: "false"
+          pr_reviewer.require_security_review: "true"
+
+          # --- 3. Cấu hình góp ý sửa code từng dòng (giống CodeRabbit) ---
+          github_action_config.auto_improve: "true"
+          pr_code_suggestions.commitable_code_suggestions: "true"
