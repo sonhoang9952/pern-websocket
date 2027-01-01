@@ -9,7 +9,7 @@ function sendJson(socket, payload) {
 
 function broadcast(wss, payload) {
   for (const client of wss.clients) {
-    if (client.readyState !== WebSocket.OPEN) continue;
+    if (!client.isApproved || client.readyState !== WebSocket.OPEN) continue;
 
     client.send(JSON.stringify(payload));
   }
@@ -23,9 +23,21 @@ export function attachWebSocketServer(server) {
   });
 
   wss.on("connection", async (socket, req) => {
+    socket.on("error", console.error);
+
+    socket.isApproved = false;
+
     if (wsArcjet) {
       try {
         const decision = await wsArcjet.protect(req);
+
+        if (decision.isErrored()) {
+          console.error("WS connection error");
+          if (socket.readyState === WebSocket.OPEN) {
+            socket.close(1011, "Server security error");
+          }
+          return;
+        }
 
         if (decision.isDenied()) {
           const code = decision.reason.isRateLimit() ? 1013 : 1008;
@@ -38,10 +50,14 @@ export function attachWebSocketServer(server) {
         }
       } catch (error) {
         console.error("WS connection error", error);
-        socket.close(1011, "Server security error");
+        if (socket.readyState === WebSocket.OPEN) {
+          socket.close(1011, "Server security error");
+        }
         return;
       }
     }
+
+    socket.isApproved = true;
 
     socket.isAlive = true;
     socket.on("pong", () => {
@@ -49,8 +65,6 @@ export function attachWebSocketServer(server) {
     });
 
     sendJson(socket, { type: "welcome" });
-
-    socket.on("error", console.error);
   });
 
   const interval = setInterval(() => {

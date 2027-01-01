@@ -40,6 +40,11 @@ export function securityMiddleware() {
     try {
       const decision = await httpArcjet.protect(req);
 
+      if (decision.isErrored()) {
+        console.error("Arcjet error decision");
+        return res.status(503).json({ error: "Servive Unavailable" });
+      }
+
       if (decision.isDenied()) {
         if (decision.reason.isRateLimit()) {
           return res.status(429).json({ error: "Too many requests." });
@@ -47,11 +52,11 @@ export function securityMiddleware() {
 
         return res.status(403).json({ error: "Forbidden." });
       }
+
+      return next();
     } catch (error) {
       console.error("Arcjet middleware error", error);
       return res.status(503).json({ error: "Service Unavailable" });
     }
-
-    next();
   };
 }
