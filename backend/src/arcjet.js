@@ -42,7 +42,7 @@ export function securityMiddleware() {
 
       if (decision.isErrored()) {
         console.error("Arcjet error decision");
-        return res.status(503).json({ error: "Servive Unavailable" });
+        return res.status(503).json({ error: "Service Unavailable" });
       }
 
       if (decision.isDenied()) {
