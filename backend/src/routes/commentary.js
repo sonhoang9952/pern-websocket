@@ -5,10 +5,15 @@ import {
   listCommentaryQuerySchema,
 } from "../validation/commentary.js";
 import { db } from "../db/db.js";
-import { commentary } from "../db/schema.js";
+import { commentary, matches } from "../db/schema.js";
 import { desc, eq } from "drizzle-orm";
 
 const MAX_LIMIT = 100;
+const PG_FK_VIOLATION = "23503";
+
+function getPgErrorCode(error) {
+  return error?.code ?? error?.cause?.code ?? null;
+}
 
 export const commentaryRouter = Router({ mergeParams: true });
 
@@ -64,12 +69,24 @@ commentaryRouter.post("/", async (req, res) => {
     });
   }
 
+  const matchId = paramsResult.data.id;
+
   try {
+    const [existingMatch] = await db
+      .select({ id: matches.id })
+      .from(matches)
+      .where(eq(matches.id, matchId))
+      .limit(1);
+
+    if (!existingMatch) {
+      return res.status(404).json({ error: "Match not found." });
+    }
+
     const { minutes, ...rest } = bodyResult.data;
     const [result] = await db
       .insert(commentary)
       .values({
-        matchId: paramsResult.data.id,
+        matchId,
         minute: minutes,
         ...rest,
       })
@@ -77,6 +94,10 @@ commentaryRouter.post("/", async (req, res) => {
 
     res.status(201).json({ data: result });
   } catch (error) {
+    if (getPgErrorCode(error) === PG_FK_VIOLATION) {
+      return res.status(404).json({ error: "Match not found." });
+    }
+
     console.error("Failed to create commentary:", error);
     res.status(500).json({ error: "Failed to create commentary" });
   }
